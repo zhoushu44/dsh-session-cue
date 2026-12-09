@@ -95,6 +95,13 @@ ln -s ~/.dsh/plugins/dsh-session-cue \
 - **标题取最后一条 `session/title`**。DSH 会先写一条兜底标题（截断的首句），之后才被 LLM 改写成正经标题——扫到第一条就停会拿到半句废话。
 - **索引只读文件头 256KB / 250 帧**，命中不了也不回退全量扫。回退的话一个关键词要解压几百个会话，39 秒起步。索引落盘到 `.title-cache.json`，按 `mtime + size` 失效，首次约 5 秒、之后 0.3 秒。
 - **标题会重名**。实测有 10 个会话都叫「Superagent 多类目 HTTP 上架卡点处理」。所以命中多个时默认取最新的，并提示用 `@月-日` 精确指定。
+- **注入消息照抄真实 user/message 的形状**：`{content, id, role, source:{kind, rpcId, clientTimeZone}}`，字段集合与存档里真实用户消息逐字一致。如果某个版本不认 `session-reference` 这个 kind，设环境变量 `DSH_CUE_SOURCE=user` 退回普通用户消息：
+
+  ```bash
+  DSH_CUE_SOURCE=user  # 或写进 DSH 的启动环境
+  ```
+
+- **`agent/pre-step` 的签名是 `(payload, next)`**，`next` 是第二个参数不是第一个。按 `(next)` 写会把 payload 当函数调用，每轮报 `next is not a function`，整个回合失败。插件里用 `(...args)` 找最后一个函数兜住了两种签名。
 
 ## 关于"会不会越积越多"
 
@@ -149,6 +156,14 @@ node test/selftest.mjs 淘宝上架知识库    # 指定关键词
 ```
 
 会打印 `/cue list`、装载一个真实会话、并验证 pre-step **只注入一次**。
+
+还有一个更严格的模拟，按真实调用约定跑（瀑布里同时挂别的插件、逐字段比对真实消息形状）：
+
+```bash
+node test/harness-sim.mjs Superagent@11-23
+```
+
+15 项断言，全过说明注入不会炸、形状对得上、目录指针能定位到全文。
 
 ## License
 
