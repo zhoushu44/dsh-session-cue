@@ -1,0 +1,45 @@
+{
+  "name": "dsh-session-cue",
+  "version": "0.1.0",
+  "description": "把另一个对话的完整内容注入当前对话：/cue <标题关键词>。零依赖，按回合注入、用完即弃。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node test/selftest.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "session",
+    "cross-session",
+    "cordis"
+  ],
+  "license": "MIT",
+  "author": "zhoushu44",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhoushu44/dsh-session-cue.git"
+  },
+  "homepage": "https://github.com/zhoushu44/dsh-session-cue#readme",
+  "bugs": {
+    "url": "https://github.com/zhoushu44/dsh-session-cue/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

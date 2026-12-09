@@ -1,0 +1,10 @@
+# dsh-session-cue bundle patch
+#
+# 只注册一个宿主插件：/cue 命令 + agent/pre-step 注入。
+# 出问题时把下面 id 的 disabled 打开即可停用（无需卸载）：
+# - id: dsh-session-cue
+#   disabled: true
+
+- insert:
+    - id: dsh-session-cue
+      name: 'dsh-session-cue'
