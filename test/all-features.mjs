@@ -86,19 +86,45 @@ ok(r.kind === 'success' && r.text.includes('876 轮'), '/cue 标题@日期 → �
 r = await call('Superagent@01-01');
 ok(r.kind === 'error', '/cue 标题@不存在的日期 → 报错');
 
-/* ============ 3. 排除当前会话 ============ */
+/* ============ 3. 归档 ============ */
+const arc = await call('list 归档');
+const arcCount = Number((String(arc.text).match(/共 (\d+) 个/) || [])[1] || 0);
+if (arcCount > 0) {
+  ok(arc.kind === 'success' && arc.text.includes('已归档的对话'), '/cue list 归档 → 只列归档', `${arcCount} 条`);
+  ok(!String((await call('list')).text).includes('[已归档]'), '/cue list 默认不含归档');
+  ok(String((await call('list')).text).includes('另有'), '/cue list 提示还有多少条归档');
+
+  // 找一个「只有归档、没有活会话同名」的标题，才测得到报错分支
+  const arcTitles = [...String(arc.text).matchAll(/\[已归档\] (.+)/g)].map((m) => m[1].trim());
+  let tested = false;
+  for (const t of arcTitles.slice(0, 8)) {
+    const liveRows = String((await call('list ' + t)).text)
+      .split('\n')
+      .filter((l) => /^\s*\d+\. \[/.test(l) && !l.includes('[已归档]'));
+    if (liveRows.length) continue;
+    const rArc = await call(t);
+    ok(rArc.kind === 'error' && rArc.text.includes('已归档'), '/cue 已归档的标题 → 明确报错', t.slice(0, 18));
+    tested = true;
+    break;
+  }
+  if (!tested) console.log('⚠️ 归档标题都有活会话同名，跳过“仅归档”用例');
+} else {
+  console.log('⚠️ 本机没有归档会话，跳过归档用例');
+}
+
+/* ============ 4. 排除当前会话 ============ */
 const firstId = (String((await call('list')).text).match(/session-[0-9a-f-]{36}/) || [])[0] || '';
 r = await call('复制名单', firstId);
 ok(r.kind === 'success' || r.kind === 'error', 'sessionId 传当前会话时不崩', r.kind);
 
-/* ============ 4. /cue off ============ */
+/* ============ 5. /cue off ============ */
 await call('淘宝上架知识库');
 r = await call('off');
 ok(r.kind === 'success' && r.text.includes('已取消'), '/cue off（有装载）→ 取消');
 r = await call('off');
 ok(r.kind === 'success' && r.text.includes('没有装载'), '/cue off（无装载）→ 提示');
 
-/* ============ 5. 注入路径 ============ */
+/* ============ 6. 注入路径 ============ */
 const base = [{ role: 'system', content: [{ type: 'text', text: 'sys' }] }, { role: 'user', content: [{ type: 'text', text: 'hi' }] }];
 const next = async () => ({ mode: 'full', taskKind: 'general', messages: base });
 const payload = { session: { id: 'sim-self' }, turn: 1 };
@@ -134,7 +160,7 @@ try {
   ok(false, `老签名崩了：${e.message}`);
 }
 
-/* ============ 6. 性能 ============ */
+/* ============ 7. 性能 ============ */
 console.log('\n--- 性能 ---');
 
 // pre-step 空转开销

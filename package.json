@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-cue",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "把另一个对话的完整内容注入当前对话：/cue <标题关键词>。零依赖，按回合注入、用完即弃。",
   "type": "module",
   "main": "lib/index.js",

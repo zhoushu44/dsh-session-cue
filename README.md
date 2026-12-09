@@ -63,6 +63,7 @@ ln -s ~/.dsh/plugins/dsh-session-cue \
 /cue 淘宝上架知识库         装载该对话
 /cue 淘宝上架知识库 20000   把内联上限提到 2 万字
 /cue Superagent@11-23      标题重名时，用 @月-日 指定哪一个
+/cue list 归档             只看已归档的（正文已删，装不了）
 /cue off                  取消还没发出去的装载
 ```
 
@@ -75,15 +76,31 @@ ln -s ~/.dsh/plugins/dsh-session-cue \
 
 实测一个 876 轮、89.6 万字的对话：落盘 1.47 MB，**注入历史的部分只有 1,579 字符**。
 
+### 归档的对话
+
+DSH 的「归档」是**真删**：`session.v4.jsonl.zstd` 被删掉，目录留个空的，标题只剩在
+`~/.dsh/storages/session_projcache/sessions/<会话id>.json` 里。
+
+所以：
+
+- `/cue list` **默认不显示**归档的，只在末尾提示"另有 N 条已归档"
+- `/cue list 归档` 能看见它们（标 `[已归档]`），但**装不进来**——正文没了
+- `/cue <已归档标题>` 会明确告诉你「已归档，正文已被删」，不会含糊地说"没找到"
+
+同名时优先活的：一条归档的「贵州茅台股票诊断」不会盖过还能读的那条。
+
 ## 工作原理
 
 ```
 /cue 标题
    ↓ 读 $DSH_HOME/sessions/<workspace>/<session>/session.v4.jsonl.zstd
+     （v3 旧存档 session.v3.jsonl.zstd 同样支持，事件结构一致）
    ↓ 按魔数 28 B5 2F FD 逐帧解压（zlib.zstdDecompressSync 只认第一帧，必须自己切帧）
+   ↓ 在 Buffer 上前 200 字节预筛，只对 user/message、assistant/message、
+     session/title 三种事件做 JSON.parse
    ↓ 过滤 user/message：只留 source.kind === 'user'，丢掉宿主注入的 runtime-context /
      skill-catalog / time-context
-   ↓ 统计 + 生成目录 +（小对话才）拼正文
+   ↓ 一遍扫完：边写落盘文件、边留内联前缀、边统计
    ↓ 存进内存 pending
 下一轮发送
    ↓ agent/pre-step 瀑布：pending 非空就在 messages 最前面插一条
@@ -93,8 +110,9 @@ ln -s ~/.dsh/plugins/dsh-session-cue \
 几个踩过的坑：
 
 - **标题取最后一条 `session/title`**。DSH 会先写一条兜底标题（截断的首句），之后才被 LLM 改写成正经标题——扫到第一条就停会拿到半句废话。
-- **索引只读文件头 256KB / 250 帧**，命中不了也不回退全量扫。回退的话一个关键词要解压几百个会话，39 秒起步。索引落盘到 `.title-cache.json`，按 `mtime + size` 失效，首次约 5 秒、之后 0.3 秒。
+- **索引只读文件头 256KB / 250 帧**，命中不了也不回退全量扫。回退的话一个关键词要解压几百个会话，39 秒起步。索引落盘到 `.title-cache.json`，按 `mtime + size` 失效。
 - **标题会重名**。实测有 10 个会话都叫「Superagent 多类目 HTTP 上架卡点处理」。所以命中多个时默认取最新的，并提示用 `@月-日` 精确指定。
+- **不要先 `toString()` 再 parse**。一个 10MB 存档能解压出 66MB，全转字符串再逐行 JSON.parse 要 5 秒；改成保留 Buffer、按 200 字节预筛后才转，同样的活儿 0.57 秒。
 - **注入消息照抄真实 user/message 的形状**：`{content, id, role, source:{kind, rpcId, clientTimeZone}}`，字段集合与存档里真实用户消息逐字一致。如果某个版本不认 `session-reference` 这个 kind，设环境变量 `DSH_CUE_SOURCE=user` 退回普通用户消息：
 
   ```bash
